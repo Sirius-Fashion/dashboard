@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Analytics Suite</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #f4f8fd; --card: #ffffff; --line: #dce7f5;
+    --blue: #2f6fd6; --blue-dark: #1f4f9e; --blue-soft: #e8f0fc;
+    --text: #1d2a3a; --muted: #5d6f86; --warn: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+         background: var(--bg); color: var(--text); }
+  .hidden { display: none !important; }
+
+  /* Login */
+  #login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  .login-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+                padding: 40px 32px; max-width: 380px; width: 100%; text-align: center;
+                box-shadow: 0 8px 30px rgba(47,111,214,.08); }
+  .logo { font-size: 22px; font-weight: 700; color: var(--blue-dark); }
+  .tag { color: var(--muted); font-size: 14px; margin: 6px 0 28px; }
+  .google-btn { display: inline-flex; align-items: center; gap: 10px; width: 100%;
+                justify-content: center; padding: 12px 16px; border-radius: 10px;
+                border: 1px solid var(--line); background: #fff; font-size: 15px;
+                font-weight: 600; color: var(--text); cursor: pointer; }
+  .google-btn:hover { background: var(--blue-soft); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 18px; }
+  .error { color: var(--warn); font-size: 14px; margin-top: 16px; }
+
+  /* App */
+  header { background: var(--card); border-bottom: 1px solid var(--line);
+           display: flex; align-items: center; justify-content: space-between;
+           padding: 12px 20px; position: sticky; top: 0; }
+  header .logo { font-size: 18px; }
+  .who { font-size: 13px; color: var(--muted); display: flex; gap: 12px; align-items: center; }
+  .role { background: var(--blue-soft); color: var(--blue-dark); border-radius: 999px;
+          padding: 3px 10px; font-weight: 600; text-transform: capitalize; }
+  .link-btn { background: none; border: none; color: var(--blue); cursor: pointer; font-size: 13px; }
+  nav { display: flex; gap: 4px; padding: 10px 20px; overflow-x: auto;
+        background: var(--card); border-bottom: 1px solid var(--line); }
+  nav button { border: none; background: none; padding: 8px 14px; border-radius: 8px;
+               font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  nav button.active { background: var(--blue-soft); color: var(--blue-dark); font-weight: 600; }
+  main { padding: 24px 20px; max-width: 1100px; margin: 0 auto; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+  .panel h2 { margin: 0 0 6px; font-size: 18px; }
+  .panel p { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  .form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  input, select { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+  .btn { background: var(--blue); color: #fff; border: none; border-radius: 8px;
+         padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--blue-dark); }
+  .empty { padding: 32px; text-align: center; color: var(--muted); font-size: 14px;
+           border: 1px dashed var(--line); border-radius: 10px; }
+</style>
+</head>
+<body>
+
+<!-- Login screen -->
+<section id="login">
+  <div class="login-card">
+    <div class="logo">Analytics Suite</div>
+    <div class="tag">Private dashboard</div>
+    <form id="signin-form">
+      <input id="email" type="email" required autocomplete="email"
+             placeholder="name@siriusfashion.in" style="width:100%;margin-bottom:10px">
+      <button class="btn" type="submit" id="signin" style="width:100%">Email me a sign-in link</button>
+    </form>
+    <div class="note" id="sent-note">Company accounts only (@siriusfashion.in). The link works once and expires in 1 hour.</div>
+    <div class="error hidden" id="login-error"></div>
+  </div>
+</section>
+
+<!-- Signed-in app -->
+<section id="app" class="hidden">
+  <header>
+    <div class="logo">Analytics Suite</div>
+    <div class="who">
+      <span id="who-name"></span>
+      <span class="role" id="who-role"></span>
+      <button class="link-btn" id="signout">Sign out</button>
+    </div>
+  </header>
+  <nav id="nav"></nav>
+  <main id="view"></main>
+</section>
+
+<script>
+  // ---- Supabase project settings ----
+  // The publishable key is meant to be public: the database rules decide what anyone can read.
+  const SUPABASE_URL = "https://dqsihfvujafsiityyxkx.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_PoYb2bckl2to2IFMKtStSg_EbSui0xu";
+  const COMPANY_DOMAIN = "siriusfashion.in";
+
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  // Pages, and which roles see each one
+  const PAGES = [
+    { id: "overview",     label: "Overview",          roles: ["admin", "finance", "ops"],
+      text: "Sales, ad spend and stock across Amazon channels." },
+    { id: "sales",        label: "Sales",             roles: ["admin", "finance", "ops"],
+      text: "Vendor Central and Seller Central sales by SKU and day." },
+    { id: "ads",          label: "Ads",               roles: ["admin", "finance", "ops"],
+      text: "Amazon Ads spend, sales and ROAS by campaign and SKU." },
+    { id: "benchmarking", label: "Benchmarking",      roles: ["admin", "finance", "ops"],
+      text: "Daily price index, deal tags, ratings and BSR against benchmark ASINs." },
+    { id: "pos",          label: "Purchase orders",   roles: ["admin", "finance", "ops"],
+      text: "Open POs, deliveries and invoice matching." },
+    { id: "pnl",          label: "P&L",               roles: ["admin", "finance"],
+      text: "Primary and secondary P&L by SKU and month." },
+    { id: "ledgers",      label: "Ledgers & TDS",     roles: ["admin", "finance"],
+      text: "Vendor purchase ledger and TDS ledger from Tally." },
+    { id: "users",        label: "Users",             roles: ["admin"],
+      text: "Who can sign in, and their role." },
+  ];
+
+  let me = null;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function showLoginError(msg) {
+    $("login-error").textContent = msg;
+    $("login-error").classList.remove("hidden");
+  }
+
+  $("signin-form").onsubmit = async (e) => {
+    e.preventDefault();
+    $("login-error").classList.add("hidden");
+    const email = $("email").value.trim().toLowerCase();
+    if (!email.endsWith("@" + COMPANY_DOMAIN)) {
+      return showLoginError("Please use your @" + COMPANY_DOMAIN + " email.");
+    }
+    $("signin").disabled = true;
+    const { error } = await sb.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: window.location.origin + window.location.pathname },
+    });
+    $("signin").disabled = false;
+    // Same message either way, so the page never reveals who is on the list.
+    if (error && error.status !== 403 && error.status !== 422) {
+      return showLoginError("Could not send the link. Please try again in a minute.");
+    }
+    $("sent-note").textContent = "If this email has access, a sign-in link is on its way. Check your inbox.";
+  };
+
+  $("signout").onclick = async () => {
+    await sb.auth.signOut();
+    location.reload();
+  };
+
+  // Sign-in errors (for example, an account not on the allowlist) come back in the URL
+  (function readRedirectError() {
+    const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+    if (params.get("error")) {
+      showLoginError("This account does not have access. Ask the admin to add you.");
+      history.replaceState(null, "", location.pathname);
+    }
+  })();
+
+  async function start() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return; // stay on login screen
+
+    const email = (session.user.email || "").toLowerCase();
+    if (!email.endsWith("@" + COMPANY_DOMAIN)) {
+      await sb.auth.signOut();
+      return showLoginError("Please use your @" + COMPANY_DOMAIN + " account.");
+    }
+
+    const { data, error } = await sb.rpc("my_profile");
+    if (error || !data || !data.length) {
+      await sb.auth.signOut();
+      return showLoginError("This account does not have access. Ask the admin to add you.");
+    }
+    me = data[0];
+
+    sb.rpc("log_event", { p_action: "login" });
+
+    $("login").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    $("who-name").textContent = me.full_name;
+    $("who-role").textContent = me.role;
+
+    const allowed = PAGES.filter(p => p.roles.includes(me.role));
+    $("nav").innerHTML = allowed.map(p =>
+      `<button data-page="${p.id}">${esc(p.label)}</button>`).join("");
+    $("nav").querySelectorAll("button").forEach(b => b.onclick = () => show(b.dataset.page));
+    show(allowed[0].id);
+  }
+
+  function show(pageId) {
+    const page = PAGES.find(p => p.id === pageId);
+    if (!page || !page.roles.includes(me.role)) return;
+    $("nav").querySelectorAll("button").forEach(b =>
+      b.classList.toggle("active", b.dataset.page === pageId));
+    if (pageId === "users") return showUsers();
+    $("view").innerHTML = `
+      <div class="panel">
+        <h2>${esc(page.label)}</h2>
+        <p>${esc(page.text)}</p>
+        <div class="empty">No data connected yet.</div>
+      </div>`;
+  }
+
+  async function showUsers() {
+    const { data, error } = await sb.from("allowed_users")
+      .select("email, full_name, role, active").order("email");
+    if (error) {
+      $("view").innerHTML = `<div class="panel"><div class="empty">Could not load users.</div></div>`;
+      return;
+    }
+    $("view").innerHTML = `
+      <div class="panel">
+        <h2>Users</h2>
+        <p>Only people listed and active here can sign in.</p>
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead>
+          <tbody>${data.map(u => `
+            <tr>
+              <td>${esc(u.full_name)}</td>
+              <td>${esc(u.email)}</td>
+              <td style="text-transform:capitalize">${esc(u.role)}</td>
+              <td>${u.active ? "Active" : "Removed"}</td>
+              <td>${u.email === me.email ? "" :
+                `<button class="link-btn" data-email="${esc(u.email)}" data-active="${u.active}">
+                   ${u.active ? "Remove access" : "Restore"}</button>`}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+        <div class="form-row">
+          <input id="new-name" placeholder="Full name">
+          <input id="new-email" placeholder="name@${COMPANY_DOMAIN}" type="email">
+          <select id="new-role">
+            <option value="ops">Ops</option>
+            <option value="finance">Finance</option>
+            <option value="admin">Admin</option>
+          </select>
+          <button class="btn" id="add-user">Add user</button>
+        </div>
+      </div>`;
+
+    $("view").querySelectorAll("[data-email]").forEach(b => b.onclick = async () => {
+      const active = b.dataset.active !== "true";
+      await sb.from("allowed_users").update({ active }).eq("email", b.dataset.email);
+      sb.rpc("log_event", { p_action: active ? "user_restored" : "user_removed",
+                            p_detail: { email: b.dataset.email } });
+      showUsers();
+    });
+
+    $("add-user").onclick = async () => {
+      const email = $("new-email").value.trim().toLowerCase();
+      const full_name = $("new-name").value.trim();
+      const role = $("new-role").value;
+      if (!full_name || !email.endsWith("@" + COMPANY_DOMAIN)) {
+        alert("Enter a name and an @" + COMPANY_DOMAIN + " email.");
+        return;
+      }
+      const { error } = await sb.from("allowed_users").insert({ email, full_name, role });
+      if (error) { alert("Could not add this user."); return; }
+      sb.rpc("log_event", { p_action: "user_added", p_detail: { email, role } });
+      showUsers();
+    };
+  }
+
+  start();
+</script>
+</body>
+</html>
